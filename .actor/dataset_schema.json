@@ -1,0 +1,283 @@
+{
+    "actorSpecification": 1,
+    "fields": {
+        "type": "object",
+        "properties": {
+            "product_id": {
+                "type": "integer",
+                "title": "Product ID",
+                "description": "KKday product identifier",
+                "example": 133300
+            },
+            "product_oid": {
+                "type": "integer",
+                "title": "Product OID",
+                "description": "KKday product option identifier",
+                "example": 133300
+            },
+            "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "Product title",
+                "example": "SHIBUYA SKY Observation Deck Tickets in Tokyo"
+            },
+            "description": {
+                "type": "string",
+                "title": "Description",
+                "description": "Short product introduction",
+                "example": "Book SHIBUYA SKY tickets in Tokyo with QR code entry."
+            },
+            "url": {
+                "type": "string",
+                "title": "Product URL",
+                "description": "Full product page URL",
+                "example": "https://www.kkday.com/en/product/133300-shibuya-sky-observatory-e-ticket-tokyo"
+            },
+            "image": {
+                "type": "string",
+                "title": "Main image",
+                "description": "Primary product image URL"
+            },
+            "images": {
+                "type": "array",
+                "title": "Images",
+                "description": "Product image URLs"
+            },
+            "price": {
+                "type": "number",
+                "title": "Price",
+                "description": "Lowest price for the product",
+                "example": 17.09
+            },
+            "price_min": {
+                "type": "number",
+                "title": "Minimum price",
+                "description": "Lowest price for the product",
+                "example": 17.09
+            },
+            "price_max": {
+                "type": "number",
+                "title": "Maximum price",
+                "description": "Highest price for the product",
+                "example": 21.52
+            },
+            "original_price": {
+                "type": "number",
+                "title": "Original price",
+                "description": "Official price before discount",
+                "example": 17.09
+            },
+            "discount": {
+                "type": "number",
+                "title": "Discount",
+                "description": "Discount ratio reported by KKday",
+                "example": 0
+            },
+            "currency": {
+                "type": "string",
+                "title": "Currency",
+                "description": "Currency code for the price",
+                "example": "USD"
+            },
+            "rating": {
+                "type": "number",
+                "title": "Rating",
+                "description": "Average product rating from 0 to 5",
+                "example": 4.7
+            },
+            "rating_count": {
+                "type": "integer",
+                "title": "Rating count",
+                "description": "Number of ratings for the product",
+                "example": 14748
+            },
+            "orders": {
+                "type": "string",
+                "title": "Bookings",
+                "description": "Booking count label such as 300K+",
+                "example": "300K+"
+            },
+            "sale_status": {
+                "type": "integer",
+                "title": "Sale status",
+                "description": "KKday sale status code",
+                "example": 1
+            },
+            "earliest_sale_date": {
+                "type": "string",
+                "title": "Earliest sale date",
+                "description": "Earliest available date in YYYYMMDD format",
+                "example": "20261019"
+            },
+            "is_tourism_product": {
+                "type": "boolean",
+                "title": "Tourism product",
+                "description": "True when KKday marks the product as a tourism product"
+            },
+            "is_kkday_best_route": {
+                "type": "boolean",
+                "title": "KKday best route",
+                "description": "True when KKday marks the product as a best route"
+            },
+            "is_marketplace": {
+                "type": "boolean",
+                "title": "Marketplace",
+                "description": "True when the product comes from the KKday marketplace"
+            },
+            "is_zero_price": {
+                "type": "boolean",
+                "title": "Zero price",
+                "description": "True when the product has a zero price"
+            },
+            "is_display_price": {
+                "type": "boolean",
+                "title": "Display price",
+                "description": "True when KKday displays a price for the product"
+            },
+            "category": {
+                "type": "string",
+                "title": "Category code",
+                "description": "KKday main product category code",
+                "example": "CATEGORY_001"
+            },
+            "sub_categories": {
+                "type": "array",
+                "title": "Sub-categories",
+                "description": "KKday product sub-category codes"
+            },
+            "display_tags": {
+                "type": "array",
+                "title": "Display tags",
+                "description": "Labels shown on the listing card such as Instant Confirmation"
+            },
+            "destinations": {
+                "type": "array",
+                "title": "Destinations",
+                "description": "Destinations linked to the product with code and name"
+            },
+            "recommend_tags": {
+                "type": "array",
+                "title": "Recommend tags",
+                "description": "Recommendation labels such as 50+ booked in 7 days"
+            },
+            "listing_url": {
+                "type": "string",
+                "title": "Listing URL",
+                "description": "Category listing URL supplied in the input"
+            },
+            "location": {
+                "type": "string",
+                "title": "Location",
+                "description": "Location name of the listing",
+                "example": "Tokyo"
+            },
+            "location_code": {
+                "type": "string",
+                "title": "Location code",
+                "description": "KKday destination code of the listing",
+                "example": "D-JP-3261"
+            },
+            "category_name": {
+                "type": "string",
+                "title": "Category name",
+                "description": "Location-category name of the listing",
+                "example": "Attraction Tickets"
+            },
+            "locale": {
+                "type": "string",
+                "title": "Locale",
+                "description": "Locale used for the listing",
+                "example": "en"
+            },
+            "sort": {
+                "type": "string",
+                "title": "Sort",
+                "description": "Sort order used for the listing",
+                "example": "prec"
+            },
+            "page": {
+                "type": "integer",
+                "title": "Page",
+                "description": "Listing page the product was found on",
+                "example": 1
+            },
+            "position": {
+                "type": "integer",
+                "title": "Position",
+                "description": "Rank of the product within the sorted listing",
+                "example": 1
+            },
+            "scraped_at": {
+                "type": "string",
+                "title": "Scraped at",
+                "description": "ISO timestamp for when the record was collected",
+                "example": "2026-10-18T11:31:29.663Z"
+            }
+        },
+        "required": ["product_id", "title"]
+    },
+    "views": {
+        "overview": {
+            "title": "Overview",
+            "transformation": {
+                "fields": [
+                    "title",
+                    "price",
+                    "currency",
+                    "rating",
+                    "rating_count",
+                    "orders",
+                    "location",
+                    "category_name",
+                    "image",
+                    "url"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "title": {
+                        "label": "Title",
+                        "format": "text"
+                    },
+                    "price": {
+                        "label": "Price",
+                        "format": "number"
+                    },
+                    "currency": {
+                        "label": "Currency",
+                        "format": "text"
+                    },
+                    "rating": {
+                        "label": "Rating",
+                        "format": "number"
+                    },
+                    "rating_count": {
+                        "label": "Ratings",
+                        "format": "number"
+                    },
+                    "orders": {
+                        "label": "Bookings",
+                        "format": "text"
+                    },
+                    "location": {
+                        "label": "Location",
+                        "format": "text"
+                    },
+                    "category_name": {
+                        "label": "Category",
+                        "format": "text"
+                    },
+                    "image": {
+                        "label": "Image",
+                        "format": "image"
+                    },
+                    "url": {
+                        "label": "Product URL",
+                        "format": "link"
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,63 @@
+{
+    "title": "KKday Tours Scraper",
+    "description": "Collect tour, activity, and attraction-ticket listings from KKday category pages. Provide one or more KKday category listing URLs, choose how results are sorted, and the Actor returns prices, ratings, booking counts, images, destinations, and product links.",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "startUrls": {
+            "title": "KKday listing URLs",
+            "type": "array",
+            "description": "One or more KKday category listing URLs, for example https://www.kkday.com/en/category/jp-tokyo/attraction-tickets/list. Any KKday locale works, such as /en/, /zh-tw/, /ja/, /ko/, or /en-sg/.",
+            "editor": "stringList",
+            "items": {
+                "type": "string"
+            },
+            "prefill": ["https://www.kkday.com/en/category/jp-tokyo/attraction-tickets/list"],
+            "default": ["https://www.kkday.com/en/category/jp-tokyo/attraction-tickets/list"]
+        },
+        "sortBy": {
+            "title": "Sort results by",
+            "type": "string",
+            "description": "Order in which KKday returns the listings.",
+            "editor": "select",
+            "default": "prec",
+            "enum": ["prec", "omdesc", "pasc", "pdesc", "sdesc", "cdesc"],
+            "enumTitles": [
+                "Featured",
+                "Most popular",
+                "Price: low to high",
+                "Price: high to low",
+                "Highest rated",
+                "Newest"
+            ]
+        },
+        "results_wanted": {
+            "title": "Maximum results",
+            "type": "integer",
+            "description": "Maximum number of listings to save across all listing URLs.",
+            "editor": "number",
+            "minimum": 1,
+            "default": 20
+        },
+        "max_pages": {
+            "title": "Maximum pages per listing",
+            "type": "integer",
+            "description": "Safety cap on listing pages fetched for each URL. KKday returns 10 listings per page.",
+            "editor": "number",
+            "minimum": 1,
+            "default": 10
+        },
+        "proxyConfiguration": {
+            "title": "Proxy configuration",
+            "type": "object",
+            "description": "Proxy settings. KKday blocks direct requests from datacenter IPs, so Apify residential proxy is enabled by default. You can switch to another proxy option in the editor.",
+            "editor": "proxy",
+            "default": {
+                "useApifyProxy": true,
+                "apifyProxyGroups": ["RESIDENTIAL"]
+            }
+        }
+    },
+    "required": [],
+    "additionalProperties": false
+}
