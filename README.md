@@ -53,7 +53,7 @@ Use it for travel market research, activity and attraction price monitoring, des
 | `sortBy`             | String  | No       | `prec`                       | Listing order: `prec` (featured), `omdesc` (most popular), `pasc` (price low to high), `pdesc` (price high to low), `sdesc` (highest rated), or `cdesc` (newest). |
 | `results_wanted`     | Integer | No       | `20`                         | Maximum number of listings saved across all listing URLs.                                                                                                         |
 | `max_pages`          | Integer | No       | `10`                         | Safety cap on pages fetched per listing. KKday returns 10 listings per page.                                                                                      |
-| `proxyConfiguration` | Object  | No       | Apify residential proxy      | Proxy settings. Residential proxy is enabled by default because KKday blocks direct requests from datacenter IPs.                                                 |
+| `proxyConfiguration` | Object  | No       | Apify Proxy                  | Proxy settings. Apify Proxy is on by default because KKday rejects requests from bare data-center IPs. Switch to residential proxies if a run keeps returning access challenges. |
 
 ## Output Data
 
@@ -160,7 +160,7 @@ Add a `keyword` query parameter to the listing URL to narrow results:
     "product_oid": 133300,
     "title": "SHIBUYA SKY Observation Deck Tickets in Tokyo",
     "description": "Book SHIBUYA SKY tickets in Tokyo with QR code entry. Compare available time slots, plan sunset views, and check rooftop weather rules before you visit.",
-    "url": "https://www.kkday.com/en/product/133300-shibuya-sky-observatory-e-ticket-tokyo",
+    "url": "https://www.kkday.com/en/product/133300",
     "image": "https://image.kkday.com/image/get/w_600%2Cc_fit/s1.kkday.com/product_133300/20220915065553_dvR7F/jpg",
     "images": ["https://image.kkday.com/image/get/w_600%2Cc_fit/s1.kkday.com/product_133300/20220915065553_dvR7F/jpg"],
     "price": 17.09,
@@ -203,7 +203,7 @@ Add a `keyword` query parameter to the listing URL to narrow results:
 - Use `pasc` or `pdesc` for price comparisons, `sdesc` to surface the highest rated products, and `cdesc` to follow newly added products.
 - Set `max_pages` high enough to reach your target count. Each page returns 10 listings, and the Actor stops automatically at the last page.
 - Some listings have no rating, no booking count, or no sub-category. Those fields stay empty when KKday does not publish them.
-- Keep the default residential proxy enabled. KKday blocks direct requests from datacenter IPs, and disabling the proxy can cause blocked or empty runs.
+- Keep Apify Proxy enabled. KKday rejects requests from bare data-center IPs, so a run with proxy disabled fails with an access challenge. If Apify Proxy is often challenged, switch the proxy option to residential proxies.
 
 ## Integrations
 
@@ -242,6 +242,14 @@ Yes. Add a `keyword` query parameter to the listing URL, for example `.../list?k
 ### Why are some fields empty?
 
 KKday does not publish every field for every listing. Listings without a rating, without a booking count, or without a sub-category leave those fields empty.
+
+### Why did a run fail with an access challenge?
+
+KKday rejected the request IP. Apify Proxy is enabled by default to avoid this. If it happens anyway, open **Proxy configuration** and switch to residential proxies, then run again. The error message names the URL and the reason, so you can tell a blocked IP apart from a wrong listing URL.
+
+### Why did a run fail with "Category not found"?
+
+The listing URL points to a category that KKday does not have for that destination. Copy the URL from the working category page on kkday.com and paste it again. The error message includes KKday's own text, for example `Category not found: theme-parks`.
 
 ### Can I run this Actor on a schedule?
 

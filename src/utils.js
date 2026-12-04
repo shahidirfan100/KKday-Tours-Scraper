@@ -203,6 +203,36 @@ export function mapProduct(product, context) {
     });
 }
 
+export function classifyHttpFailure(status, { canRotate = false } = {}) {
+    if (status === 403) {
+        return {
+            retryable: canRotate,
+            reason: canRotate
+                ? 'KKday access challenge'
+                : 'KKday blocked this request from the current IP (no proxy is configured)',
+        };
+    }
+
+    if (status === 404 || status === 410) {
+        return { retryable: false, reason: 'KKday has no listing for this location and category' };
+    }
+
+    if (status === 429) return { retryable: true, reason: 'KKday rate limit' };
+    if (status >= 500) return { retryable: true, reason: `KKday server error (HTTP ${status})` };
+
+    return { retryable: false, reason: `KKday rejected the request (HTTP ${status})` };
+}
+
+export function readServerMessage(body) {
+    try {
+        const parsed = JSON.parse(body);
+        const message = parsed?.statusMessage;
+        return typeof message === 'string' && message.length <= 160 ? message.trim() || null : null;
+    } catch {
+        return null;
+    }
+}
+
 export function uniqueBy(items, keyFn) {
     const seen = new Set();
     return items.filter((item) => {

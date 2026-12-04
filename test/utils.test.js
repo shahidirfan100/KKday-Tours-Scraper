@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
     buildListingUrl,
+    classifyHttpFailure,
     DEFAULT_SORT_BY,
     extractListingData,
     mapProduct,
     normalizeSortBy,
     normalizeStartUrls,
     parseListingTarget,
+    readServerMessage,
     toPositiveInt,
     uniqueBy,
 } from '../src/utils.js';
@@ -225,5 +227,47 @@ describe('mapProduct', () => {
         const record = mapProduct(product, context);
         expect(record.is_marketplace).toBe(false);
         expect(record.is_kkday_best_route).toBe(false);
+    });
+});
+
+describe('classifyHttpFailure', () => {
+    it('treats a 403 as retryable only when the proxy can rotate the IP', () => {
+        expect(classifyHttpFailure(403, { canRotate: true })).toEqual({
+            retryable: true,
+            reason: 'KKday access challenge',
+        });
+        expect(classifyHttpFailure(403).retryable).toBe(false);
+        expect(classifyHttpFailure(403).reason).toContain('no proxy');
+    });
+
+    it('never retries a missing category or location', () => {
+        expect(classifyHttpFailure(404).retryable).toBe(false);
+        expect(classifyHttpFailure(410).retryable).toBe(false);
+        expect(classifyHttpFailure(404).reason).toContain('no listing');
+    });
+
+    it('retries rate limits and server errors', () => {
+        expect(classifyHttpFailure(429).retryable).toBe(true);
+        expect(classifyHttpFailure(500).retryable).toBe(true);
+        expect(classifyHttpFailure(503).retryable).toBe(true);
+    });
+
+    it('does not retry other client errors', () => {
+        expect(classifyHttpFailure(400).retryable).toBe(false);
+        expect(classifyHttpFailure(401).retryable).toBe(false);
+    });
+});
+
+describe('readServerMessage', () => {
+    it('reads the KKday status message', () => {
+        expect(readServerMessage('{ "statusCode": 404, "statusMessage": "Category not found: theme-parks" }')).toBe(
+            'Category not found: theme-parks',
+        );
+    });
+
+    it('ignores HTML challenges and long messages', () => {
+        expect(readServerMessage('<!DOCTYPE html><html></html>')).toBeNull();
+        expect(readServerMessage(JSON.stringify({ statusMessage: 'x'.repeat(200) }))).toBeNull();
+        expect(readServerMessage('')).toBeNull();
     });
 });

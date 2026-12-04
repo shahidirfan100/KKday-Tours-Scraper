@@ -50,11 +50,10 @@
         "proxyConfiguration": {
             "title": "Proxy configuration",
             "type": "object",
-            "description": "Proxy settings. KKday blocks direct requests from datacenter IPs, so Apify residential proxy is enabled by default. You can switch to another proxy option in the editor.",
+            "description": "Proxy settings. Apify Proxy is enabled by default because KKday rejects requests from bare data-center IPs. Switch to residential proxies if a run keeps returning access challenges.",
             "editor": "proxy",
             "default": {
-                "useApifyProxy": true,
-                "apifyProxyGroups": ["RESIDENTIAL"]
+                "useApifyProxy": true
             }
         }
     },

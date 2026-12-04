@@ -1,6 +1,4 @@
-FROM alpine:latest
-
-RUN apk add --no-cache nodejs npm ca-certificates
+FROM node:22-alpine
 
 RUN addgroup app && adduser app -G app -D
 WORKDIR /home/app

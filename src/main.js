@@ -3,6 +3,7 @@ import { Impit } from 'impit';
 
 import {
     buildListingUrl,
+    classifyHttpFailure,
     DEFAULT_SORT_BY,
     DEFAULT_START_URL,
     extractListingData,
@@ -11,16 +12,21 @@ import {
     normalizeStartUrls,
     parseListingTarget,
     PRODUCTS_PER_PAGE,
+    readServerMessage,
     toPositiveInt,
     uniqueBy,
 } from './utils.js';
 
 const DEFAULT_RESULTS_WANTED = 20;
 const DEFAULT_MAX_PAGES = 10;
-const MAX_REQUEST_ATTEMPTS = 3;
+const MAX_REQUEST_ATTEMPTS = 4;
 const REQUEST_TIMEOUT_MS = 45000;
+const BACKOFF_BASE_MS = 800;
+const BACKOFF_MAX_MS = 8000;
+const PAGE_PAUSE_MS = 300;
 
-let lastProxyConfiguration;
+let proxyConfiguration;
+let client;
 
 await Actor.init();
 
@@ -38,58 +44,67 @@ try {
     );
 
     if (targets.length === 0) {
-        throw new Error('No valid KKday category listing URLs were provided.');
+        throw new Error(
+            'No valid KKday category listing URLs were provided. Use a URL such as https://www.kkday.com/en/category/jp-tokyo/attraction-tickets/list.',
+        );
     }
 
-    const clientHolder = { current: await createClient(input.proxyConfiguration) };
+    proxyConfiguration = await resolveProxyConfiguration(input.proxyConfiguration);
+    client = await createClient();
+
     const scrapedAt = new Date().toISOString();
     const seenProducts = new Set();
+    const outcomes = [];
     let saved = 0;
     let pagesFetched = 0;
-    let processedListings = 0;
-    const failedListings = [];
 
     log.info(
-        `KKday Tours Scraper started | listings=${targets.length} | sort=${sortBy} | results=${resultsWanted} | maxPages=${maxPages}`,
+        `KKday Tours Scraper started | listings=${targets.length} | sort=${sortBy} | results=${resultsWanted} | maxPages=${maxPages} | proxy=${proxyConfiguration ? 'on' : 'off'}`,
     );
 
     for (const target of targets) {
         if (saved >= resultsWanted) break;
 
-        try {
-            const result = await scrapeListing({
-                target,
-                sortBy,
-                resultsWanted: resultsWanted - saved,
-                maxPages,
-                scrapedAt,
-                seenProducts,
-                getClient: () => clientHolder.current,
-                setClient: (nextClient) => {
-                    clientHolder.current = nextClient;
-                },
-            });
+        const result = await scrapeListing({
+            target,
+            sortBy,
+            resultsWanted: resultsWanted - saved,
+            maxPages,
+            scrapedAt,
+            seenProducts,
+        });
 
-            saved += result.saved;
-            pagesFetched += result.pagesFetched;
-            processedListings++;
+        saved += result.saved;
+        pagesFetched += result.pagesFetched;
+        outcomes.push({ url: target.listingUrl, ...result });
 
+        if (result.error) {
+            log.warning(`Listing ${target.listingUrl} failed: ${result.error}`);
+        } else if (result.partial) {
+            log.warning(
+                `Listing ${target.listingUrl} stopped early after saving ${result.saved} items; the remaining pages were skipped`,
+            );
+        } else if (result.saved === 0) {
+            log.warning(`Listing ${target.listingUrl} returned no products for this location, category, or keyword`);
+        } else {
             log.info(
                 `Listing ${target.location}/${target.category} completed | "${result.categoryName || target.category}" | saved=${result.saved} | pages=${result.pagesFetched} | total=${saved}/${resultsWanted}`,
             );
-        } catch (error) {
-            failedListings.push(target.listingUrl);
-            log.warning(`Listing ${target.listingUrl} failed: ${error.message}`);
         }
     }
 
-    if (saved === 0 && failedListings.length === targets.length) {
-        throw new Error(`All KKday listing requests failed: ${failedListings.join(', ')}`);
-    }
+    const failed = outcomes.filter((outcome) => outcome.error);
+    const empty = outcomes.filter((outcome) => !outcome.error && outcome.saved === 0);
+
+    const stopReason = saved >= resultsWanted ? 'result limit reached' : 'all listings processed';
 
     log.info(
-        `Done | saved=${saved} | listings=${processedListings}/${targets.length} | pages=${pagesFetched} | sort=${sortBy}`,
+        `Done | saved=${saved} | listings=${outcomes.length}/${targets.length} | pages=${pagesFetched} | sort=${sortBy} | failed=${failed.length} | empty=${empty.length} | stop=${stopReason}`,
     );
+
+    if (saved === 0) {
+        throw new Error(buildEmptyRunMessage({ failed, empty, blocked: failed.some((outcome) => outcome.blocked) }));
+    }
 
     await Actor.exit();
 } catch (error) {
@@ -97,16 +112,7 @@ try {
     await Actor.exit({ exitCode: 1 });
 }
 
-async function scrapeListing({
-    target,
-    sortBy,
-    resultsWanted,
-    maxPages,
-    scrapedAt,
-    seenProducts,
-    getClient,
-    setClient,
-}) {
+async function scrapeListing({ target, sortBy, resultsWanted, maxPages, scrapedAt, seenProducts }) {
     const headers = {
         accept: '*/*',
         'accept-language': 'en-US,en;q=0.9',
@@ -125,14 +131,36 @@ async function scrapeListing({
     for (let page = 1; page <= maxPages; page++) {
         if (saved >= resultsWanted) break;
 
-        const payload = await requestJson(getClient(), buildListingUrl({ ...target, page, sort: sortBy }), headers, {
-            label: `listing ${target.location}/${target.category} page ${page}`,
-            setClient,
-        });
+        let payload;
+        try {
+            payload = await requestJson(buildListingUrl({ ...target, page, sort: sortBy }), headers, {
+                label: `listing ${target.location}/${target.category} page ${page}`,
+            });
+        } catch (error) {
+            // Already saved pages stay in the dataset, so keep the partial result instead of discarding it.
+            if (saved > 0) {
+                return { saved, pagesFetched, categoryName, error: null, partial: true, blocked: false };
+            }
+            return {
+                saved: 0,
+                pagesFetched,
+                categoryName,
+                error: error.message,
+                partial: false,
+                blocked: error.status === 403,
+            };
+        }
 
         const listing = extractListingData(payload);
         if (!listing) {
-            throw new Error('listing data was not found in the API response');
+            return {
+                saved,
+                pagesFetched,
+                categoryName,
+                error: 'the KKday response did not contain listing data; the API shape may have changed',
+                partial: saved > 0,
+                blocked: false,
+            };
         }
 
         if (page === 1) {
@@ -146,6 +174,8 @@ async function scrapeListing({
                 `Listing ${target.location}/${target.category} | "${categoryName}" | products=${totalProducts ?? 'n/a'} | pages=${totalPages ?? 'n/a'} | locale=${target.locale}`,
             );
         }
+
+        pagesFetched++;
 
         if (listing.products.length === 0) break;
 
@@ -170,107 +200,133 @@ async function scrapeListing({
             );
         }
 
-        const remaining = resultsWanted - saved;
-        const batch = mapped.slice(0, remaining);
+        const batch = mapped.slice(0, resultsWanted - saved);
 
         if (batch.length > 0) {
             await Actor.pushData(batch);
             saved += batch.length;
-            pagesFetched++;
             log.info(`Saved ${batch.length} products from page ${page}. Total: ${saved}/${resultsWanted}`);
         }
 
         if (totalPages !== null && page >= totalPages) break;
         if (listing.products.length < PRODUCTS_PER_PAGE) break;
 
-        await sleep(200 + Math.floor(Math.random() * 250));
+        await sleep(PAGE_PAUSE_MS + Math.floor(Math.random() * 200));
     }
 
-    return { saved, pagesFetched, categoryName };
+    return { saved, pagesFetched, categoryName, error: null, partial: false, blocked: false };
 }
 
-async function requestJson(client, url, headers, { label, setClient }) {
+async function requestJson(url, headers, { label }) {
+    const canRotate = Boolean(proxyConfiguration);
     let lastError;
 
     for (let attempt = 1; attempt <= MAX_REQUEST_ATTEMPTS; attempt++) {
         try {
-            const response = await withTimeout(client.fetch(url, { headers }), REQUEST_TIMEOUT_MS, label);
-
-            if (response.status === 403) {
-                lastError = new Error(`HTTP 403 access challenge while requesting ${label}`);
-
-                if (attempt < MAX_REQUEST_ATTEMPTS) {
-                    log.warning(
-                        `Access challenge on ${label}; refreshing client and retrying (${attempt}/${MAX_REQUEST_ATTEMPTS})`,
-                    );
-                    await setClient(await createClient(lastProxyConfiguration));
-                    await sleep(700 * attempt);
-                    continue;
-                }
-
-                throw lastError;
-            }
-
-            if (response.status === 429 || response.status >= 500) {
-                lastError = new Error(`HTTP ${response.status} while requesting ${label}`);
-
-                if (attempt < MAX_REQUEST_ATTEMPTS) {
-                    log.warning(`Retrying ${label} after HTTP ${response.status} (${attempt}/${MAX_REQUEST_ATTEMPTS})`);
-                    await sleep(1000 * attempt);
-                    continue;
-                }
-
-                throw lastError;
-            }
-
+            const response = await client.fetch(url, { headers, timeout: REQUEST_TIMEOUT_MS });
             const text = await response.text();
+
             if (!response.ok) {
-                throw new Error(`HTTP ${response.status} while requesting ${label}: ${text.slice(0, 200)}`);
+                throw buildHttpError(response.status, label, text, response.headers, canRotate);
             }
 
             try {
                 return JSON.parse(text);
             } catch {
-                throw new Error(`Invalid JSON while requesting ${label}`);
+                const error = new Error(`KKday returned a non-JSON response for ${label}`);
+                error.retryable = canRotate;
+                throw error;
             }
         } catch (error) {
             lastError = error;
-            if (attempt >= MAX_REQUEST_ATTEMPTS) throw error;
-            log.warning(`Request error for ${label}: ${error.message} (${attempt}/${MAX_REQUEST_ATTEMPTS})`);
-            await sleep(700 * attempt);
+            // Transport failures carry no HTTP status, so they are worth another attempt.
+            const retryable = error.retryable ?? error.status === undefined;
+            if (!retryable || attempt >= MAX_REQUEST_ATTEMPTS) break;
+
+            if (error.status === 403 || error.status === 429) {
+                const rotated = await rotateClient();
+                if (!rotated) break;
+            }
+
+            const delay = retryDelay(attempt, error.retryAfterMs);
+            log.warning(
+                `Retrying ${label} in ${delay}ms after "${error.message}" (${attempt}/${MAX_REQUEST_ATTEMPTS})`,
+            );
+            await sleep(delay);
         }
     }
 
-    throw lastError || new Error(`Request failed for ${label}`);
+    throw lastError;
 }
 
-async function createClient(proxyConfiguration) {
-    if (proxyConfiguration) lastProxyConfiguration = proxyConfiguration;
+function buildHttpError(status, label, body, headers, canRotate) {
+    const { retryable, reason } = classifyHttpFailure(status, { canRotate });
+    const serverMessage = readServerMessage(body);
+    const error = new Error(`${reason} while requesting ${label}${serverMessage ? `: ${serverMessage}` : ''}`);
+    error.status = status;
+    error.retryable = retryable;
 
-    const isApifyCloud = Actor.isAtHome();
-    const shouldUseApifyProxy = Boolean(lastProxyConfiguration?.useApifyProxy);
-    const hasCustomProxyUrls =
-        Array.isArray(lastProxyConfiguration?.proxyUrls) && lastProxyConfiguration.proxyUrls.length > 0;
+    const retryAfter = Number(headers?.get?.('retry-after'));
+    if (Number.isFinite(retryAfter) && retryAfter > 0) error.retryAfterMs = retryAfter * 1000;
 
-    const proxyConf =
-        (isApifyCloud && shouldUseApifyProxy) || hasCustomProxyUrls
-            ? await Actor.createProxyConfiguration(lastProxyConfiguration)
-            : undefined;
-    const proxyUrl = proxyConf ? await proxyConf.newUrl() : undefined;
-
-    return new Impit({
-        browser: 'chrome',
-        ...(proxyUrl && { proxyUrl }),
-    });
+    return error;
 }
 
-function withTimeout(promise, ms, label) {
-    let timer;
-    const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Request timed out after ${ms}ms for ${label}`)), ms);
-    });
+function retryDelay(attempt, retryAfterMs) {
+    if (Number.isFinite(retryAfterMs) && retryAfterMs > 0) return Math.min(retryAfterMs, BACKOFF_MAX_MS);
+    const backoff = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** (attempt - 1));
+    return backoff + Math.floor(Math.random() * 250);
+}
 
-    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+async function resolveProxyConfiguration(inputProxyConfiguration) {
+    const config = inputProxyConfiguration || {};
+    const wantsApifyProxy = Boolean(config.useApifyProxy);
+    const hasCustomProxyUrls = Array.isArray(config.proxyUrls) && config.proxyUrls.length > 0;
+
+    if (!wantsApifyProxy && !hasCustomProxyUrls) return undefined;
+
+    if (wantsApifyProxy && !Actor.isAtHome() && !process.env.APIFY_PROXY_PASSWORD) {
+        log.warning('Apify Proxy needs the Apify platform or APIFY_PROXY_PASSWORD; running without a proxy');
+        return undefined;
+    }
+
+    try {
+        return await Actor.createProxyConfiguration(config);
+    } catch (error) {
+        throw new Error(`Proxy configuration failed: ${error.message}`);
+    }
+}
+
+async function createClient() {
+    const proxyUrl = proxyConfiguration ? await proxyConfiguration.newUrl() : undefined;
+    return new Impit({ browser: 'chrome', ...(proxyUrl && { proxyUrl }) });
+}
+
+async function rotateClient() {
+    if (!proxyConfiguration) return false;
+
+    try {
+        client = await createClient();
+        return true;
+    } catch (error) {
+        log.warning(`Could not rotate the proxy exit IP: ${error.message}`);
+        return false;
+    }
+}
+
+function buildEmptyRunMessage({ failed, empty, blocked }) {
+    const reasons = [...failed, ...empty].map((outcome) =>
+        outcome.error ? `${outcome.url} (${outcome.error})` : `${outcome.url} (no products matched)`,
+    );
+    const parts = [`No listings were saved. ${reasons.join('; ')}`];
+
+    if (blocked) {
+        parts.push(
+            'KKday blocked requests from this IP. Enable Apify Proxy in "Proxy configuration", or switch it to residential proxies, and run again.',
+        );
+    }
+
+    return parts.join(' ');
 }
 
 function sleep(ms) {
